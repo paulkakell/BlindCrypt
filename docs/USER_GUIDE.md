@@ -26,7 +26,7 @@ Example: verify a backup after copying it to another drive, then decrypt it only
 
 ## 4. Encrypted text
 
-Open **Text**, enter a message, and supply/confirm a passphrase. This workflow uses Strong. Generate creates eight visible words so you can store them before confirmation. Choose **Encrypt text**; the plaintext field is cleared and a `BLINDCRYPT-TEXT-1.` envelope appears. **Copy encrypted text** copies only that envelope. The limit is 64 KiB of UTF-8, not 64,000 arbitrary Unicode characters.
+Open **Text**, enter a message, and supply/confirm a passphrase. This workflow uses Strong. Generate creates eight masked words. Select **Show** to read and store them before confirmation. Choose **Encrypt text**; the plaintext field is cleared and a `BLINDCRYPT-TEXT-1.` envelope appears. **Copy encrypted text** copies only that envelope. The limit is 64 KiB of UTF-8, not 64,000 arbitrary Unicode characters.
 
 To open a received envelope, paste it into the encrypted field, enter its passphrase, and choose **Decrypt text**. Content displays literally in a text area; HTML is not executed. **Clear text** clears both areas and the secret fields. Avoid putting secret messages in clipboard managers or screenshots. JavaScript and clipboard histories cannot be reliably erased by this application.
 
@@ -72,6 +72,6 @@ Use the same formats outside the browser through `node cli/blindcrypt.mjs`. Exam
 
 ## Privacy and troubleshooting
 
-Secret input fields are cleared after an operation, including temporarily visible generated secrets. Decrypted text remains visible until cleared because it is the requested output. No guaranteed secure memory erasure is possible in a browser. Output downloads and operating-system caches are outside application storage controls.
+Secret input fields are cleared after an operation, including generated secrets you chose to reveal. Decrypted text remains visible until cleared because it is the requested output. No guaranteed secure memory erasure is possible in a browser. Output downloads and operating-system caches are outside application storage controls.
 
 A generic decryption failure can mean the wrong secret, a wrong identity, malformed input or modified ciphertext. Never upload the private file to obtain diagnostics. Verify version, limits and the intended workflow locally. **Integrity verified** is not **safe to execute**. Do not run executable plaintext simply because its encryption was authentic.

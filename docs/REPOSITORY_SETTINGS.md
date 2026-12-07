@@ -51,3 +51,5 @@ Enable where available:
 - delete merged development branches only after the release tag and rollback artifact are preserved
 - create tag `vXX.XX.XX` only on the validated `main` commit whose `VERSION` matches
 - retain the previous release artifact and checksum for rollback
+
+The importable starting policy is in `.github/rulesets/main.json`. Under **Settings > Rules > Rulesets**, use **Import a ruleset**, select that file and save the rule as **Active**. It requires pull requests and the GitHub Actions jobs named `validate` and `analyze`, blocks deletion and force pushes, and has no bypass list. It permits a sole maintainer to merge after passing checks. Once a second reviewer is available, add that reviewer to CODEOWNERS and enable required code-owner approval.

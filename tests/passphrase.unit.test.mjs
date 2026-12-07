@@ -16,7 +16,7 @@ test("generated passphrases contain the requested secure word count", () => {
   const parts = generated.split(" ");
   assert.equal(parts.length, 6);
   assert.ok(parts.every((word) => wordSet.has(word)));
-  const assessment = assessPassphrase(generated, wordSet);
+  const assessment = assessPassphrase(generated, wordSet, true);
   assert.equal(assessment.accepted, true);
   assert.equal(assessment.bits, 66);
   assert.equal(assessment.label, "Standard");
@@ -58,4 +58,20 @@ test("word list validation rejects duplicates", () => {
   const duplicate = [...words];
   duplicate[2047] = duplicate[0];
   assert.throws(() => buildWordSet(duplicate), /duplicates/u);
+});
+
+test("typed words never receive a generator entropy estimate", () => {
+  const typed = words.slice(0, 8).join(" ");
+  const result = assessPassphrase(typed, wordSet);
+  assert.equal(result.bits, null);
+  assert.equal(result.accepted, true);
+  assert.equal(result.label, "Custom");
+});
+
+test("new secrets reject repeated words and word patterns, ignoring case", () => {
+  for (const indices of [[0, 0, 0, 0, 0, 0], [0, 1, 0, 1, 0, 1], [0, 0, 1, 0, 2, 0]]) {
+    const typed = indices.map((i, j) => j % 2 ? words[i] : words[i].toUpperCase()).join(" ");
+    assert.equal(assessPassphrase(typed, wordSet).accepted, false);
+    assert.throws(() => validateNewPassphrase(typed, wordSet));
+  }
 });

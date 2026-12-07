@@ -43,3 +43,16 @@ Use browser settings to uninstall/remove site data. This removes public applicat
 ## Acceptance evidence and remaining device checks
 
 The unit suite tests asset allowlisting, digest rejection, install rollback, scope isolation, rejected document/query/POST requests and explicit activation messages. The Chromium suite checks real installation and reload after stopping the HTTP server. That is distinct from native desktop installation prompts, Safari/Firefox/mobile behavior, cache pressure, multiple-tab update races and native save-picker failures; record those separately before broad production claims.
+
+## Verify the 02.00.02 security update
+
+Download `blindcrypt-02.00.02.tar.gz` and `RELEASE-SHA256SUMS` from the GitHub release. With a recent GitHub CLI, verify the build against the source commit identified by the release tag:
+
+```sh
+repo=paulkakell/BlindCrypt
+commit=$(gh api "repos/$repo/commits/v02.00.02" --jq .sha)
+gh attestation verify blindcrypt-02.00.02.tar.gz --repo "$repo" --source-digest "$commit" --signer-workflow "$repo/.github/workflows/security-release.yml"
+sha256sum -c RELEASE-SHA256SUMS
+```
+
+Extract the archive into a new directory, then run `sha256sum -c SHA256SUMS` inside it. The 02.00.01 recovery archive is built from its original commit. Its separate attestation uses predicate type `https://github.com/paulkakell/BlindCrypt/attestations/recovery/v1` and records that historical source commit. Use the 02.00.02 archive for this security update.

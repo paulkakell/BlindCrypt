@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   retire:
-    if: github.repository == 'paulkakell/BlindCrypt' && github.ref == 'refs/heads/main'
+    if: github.repository == 'paulkakell/BlindCrypt' && github.sha == 'b0a09f0f30592a14f74cc54d2bd094eccd974eb9' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

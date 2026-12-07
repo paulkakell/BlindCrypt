@@ -146,8 +146,16 @@ export async function encryptForRecipient(source, recipient, options) {
 export async function decryptForRecipient(envelope, identity, options = {}) {
   if (!(envelope instanceof Blob) || envelope.size > MAX_RECIPIENT_ENVELOPE) throw new BlindCryptError("FILE_TOO_LARGE", "Recipient envelope exceeds the safety limit");
   checkCancelled(options.signal);
-  const parts = (await envelope.text()).split(".");
-  if (parts.length !== 5 || parts[0].length > 1024) throw new BlindCryptError("INVALID_FORMAT", "Invalid JWE compact envelope");
+  // A sixth segment is sufficient to reject the envelope, even if its tail is very long.
+  const parts = (await envelope.text()).split(".", 6);
+  const minCipherBytes = PAYLOAD_MAGIC.length + METADATA_BLOCK_SIZE;
+  if (parts.length !== 5 || !parts[0].length || parts[0].length > 1024 ||
+      parts[1].length !== 512 || parts[2].length !== 16 || parts[4].length !== 22 ||
+      parts[3].length < Math.ceil(minCipherBytes * 4 / 3) ||
+      parts[3].length > Math.ceil((MAX_RECIPIENT_BYTES + minCipherBytes) * 4 / 3) ||
+      parts[3].length % 4 === 1) {
+    throw new BlindCryptError("INVALID_FORMAT", "Invalid JWE compact envelope");
+  }
   const header = JSON.parse(decoder.decode(decode(parts[0], Math.floor(parts[0].length * 3 / 4), "Protected header")));
   if (!hasExactKeys(header, ["alg", "enc", "cty", "kid"]) || header.alg !== "RSA-OAEP-256" || header.enc !== "A256GCM" || header.cty !== CONTENT_TYPE || header.kid !== identity.fingerprint) {
     throw new BlindCryptError("AUTHENTICATION_FAILED", "Unsupported envelope or wrong recipient");
