@@ -1,5 +1,9 @@
 # Changelog
 
+## 02.00.02 - 2026-12-07
+
+The passphrase meter reserves entropy estimates for unedited generated words. New secrets reject repetitive word patterns. Generated secrets stay masked until Show is selected. Secret inputs disable spellchecking. Recipient envelope framing is bounded before decoding. Existing ciphertext and private backups remain readable. CI and Pages share a patched Node runtime. See [release notes](docs/RELEASE_02.00.02.md).
+
 ## 02.00.01 - 2026-09-27
 
 Classification: security/tooling fix; no application API or container-format change. Refs #15 and #13. Baseline: `8cea1fe449cff297338c8c2bd6a0e71e555382eb` (02.00.00 merged through #14).

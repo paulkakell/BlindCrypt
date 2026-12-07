@@ -27,6 +27,7 @@ function level(id) { return /** @type {keyof typeof LEVELS} */ (/** @type {HTMLS
 const words = /** @type {string[]} */ (Reflect.get(globalThis, "WORDS"));
 const wordSet = buildWordSet(words);
 let busy = false;
+let lastGeneratedFilePhrase = "";
 /** @type {AbortController | null} */
 let controller = null;
 /** @type {Map<string, File[]>} */
@@ -97,8 +98,8 @@ async function run(target, operation) {
     for (const id of ["encPass", "decPass", "textPass", "upgradeOld", "upgradeNew", "largePass", "identityPass", "identityUnlock"]) {
       input(id).value = ""; input(id).type = "password";
     }
-    button("encShow").textContent = "Show";
-    button("decShow").textContent = "Show";
+    lastGeneratedFilePhrase = "";
+    for (const toggle of document.querySelectorAll("[data-show-for]")) toggle.textContent = "Show";
     controls.forEach((item, index) => { item.disabled = states[index]; });
     button("cancelOperation").disabled = true;
     controller = null;
@@ -108,9 +109,10 @@ async function run(target, operation) {
 }
 
 function updateAssessment() {
-  const assessment = assessPassphrase(input("encPass").value, wordSet);
+  const value = input("encPass").value;
+  const assessment = assessPassphrase(value, wordSet, value === lastGeneratedFilePhrase);
   const bar = /** @type {HTMLProgressElement} */ (element("passStrengthBar"));
-  bar.hidden = assessment.kind !== "word-list";
+  bar.hidden = assessment.bits === null;
   bar.value = assessment.progress;
   element("passStrengthText").textContent = assessment.label;
   element("passStrengthHint").textContent = assessment.text;
@@ -290,12 +292,19 @@ function initialize() {
       if (next instanceof HTMLElement && next.dataset.tab) { setTab(next.dataset.tab); next.focus(); }
     });
   });
-  for (const kind of ["enc", "dec"]) button(`${kind}Show`).addEventListener("click", () => {
-    input(`${kind}Pass`).type = input(`${kind}Pass`).type === "password" ? "text" : "password";
-    button(`${kind}Show`).textContent = input(`${kind}Pass`).type === "password" ? "Show" : "Hide";
-  });
+  for (const toggle of document.querySelectorAll("button[data-show-for]")) {
+    if (!(toggle instanceof HTMLButtonElement) || !toggle.dataset.showFor) continue;
+    const field = input(toggle.dataset.showFor);
+    toggle.addEventListener("click", () => {
+      field.type = field.type === "password" ? "text" : "password";
+      toggle.textContent = field.type === "password" ? "Show" : "Hide";
+    });
+  }
   button("genPass").addEventListener("click", () => {
-    input("encPass").value = generatePassphrase(words, LEVELS[level("encLevel")].words);
+    lastGeneratedFilePhrase = generatePassphrase(words, LEVELS[level("encLevel")].words);
+    input("encPass").type = "password";
+    button("encShow").textContent = "Show";
+    input("encPass").value = lastGeneratedFilePhrase;
     input("encConfirm").value = "";
     updateAssessment();
     status("encStatus", "Store this passphrase separately, then confirm it. Lost passphrases cannot be recovered.", "warn");
@@ -304,16 +313,19 @@ function initialize() {
     if (item instanceof HTMLElement && item.dataset.generateFor) {
       const field = input(item.dataset.generateFor);
       field.value = generatePassphrase(words, 8);
-      field.type = "text";
+      field.type = "password";
+      button(field.id + "Show").textContent = "Show";
       field.focus();
-      field.select();
     }
   });
   button("copyPass").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(input("encPass").value); status("encStatus", "Passphrase copied. Other applications may read the clipboard; clear it after use.", "warn"); }
     catch { status("encStatus", "Clipboard unavailable. Copy the passphrase manually.", "warn"); }
   });
-  input("encPass").addEventListener("input", updateAssessment);
+  input("encPass").addEventListener("input", () => {
+    lastGeneratedFilePhrase = "";
+    updateAssessment();
+  });
   element("encLevel").addEventListener("change", updateLevel);
   button("cancelOperation").addEventListener("click", () => controller?.abort());
   bindFiles(); bindAdditionalWorkflows(); updateLevel(); updateAssessment(); setTab("encrypt");

@@ -1,0 +1,152 @@
+name: Publish verified security update
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION, .github/workflows/security-release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-release-02-00-02
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'paulkakell/BlindCrypt' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Fetch the distribution that passed validation on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(cat VERSION)" = 02.00.02
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, time
+          repo, sha = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA']
+          required = ['ci.yml', 'codeql.yml', 'pages.yml']
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/{path}']))
+          for attempt in range(135):
+              runs = api(f'actions/runs?head_sha={sha}&event=push&branch=main&per_page=100')['workflow_runs']
+              newest = {}
+              for name in required:
+                  matching = [r for r in runs if r['path'] == f'.github/workflows/{name}' and r['head_sha'] == sha]
+                  if matching:
+                      newest[name] = max(matching, key=lambda r: r['id'])
+              if any(r['status'] == 'completed' and r['conclusion'] != 'success' for r in newest.values()):
+                  raise SystemExit('A production check failed. Release stopped.')
+              if len(newest) == len(required) and all(r['conclusion'] == 'success' for r in newest.values()):
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit('Timed out waiting for checks on the release commit.')
+          def download(name, artifact, destination):
+              subprocess.run(['gh', 'run', 'download', str(newest[name]['id']), '--repo', repo,
+                              '--name', artifact, '--dir', destination], check=True)
+          download('ci.yml', f'blindcrypt-{sha}', 'validated')
+          download('codeql.yml', f'codeql-findings-{sha}', 'analysis')
+          files = list(pathlib.Path('analysis').glob('*.sarif'))
+          if not files:
+              raise SystemExit('Missing CodeQL evidence.')
+          for path in files:
+              runs = json.loads(path.read_text())['runs']
+              if not runs or any(run['results'] for run in runs):
+                  raise SystemExit('CodeQL findings require review.')
+          PY
+      - name: Check out the published recovery version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: b0a09f0f30592a14f74cc54d2bd094eccd974eb9
+          path: recovery
+          persist-credentials: false
+      - name: Package the checked distributions reproducibly
+        run: |
+          node recovery/scripts/build.mjs
+          echo '2e675f67468bbf02ba17cb7e1e530fa0766a2e5ea6e4485d3e1975fccdbaff99  recovery/dist/SHA256SUMS' | sha256sum -c -
+          for version in 02.00.01 02.00.02; do
+            input=validated
+            if [ "$version" = 02.00.01 ]; then input=recovery/dist; fi
+            test "$(cat "$input/VERSION")" = "$version"
+            (cd "$input" && sha256sum -c SHA256SUMS)
+            mkdir -p "packages/$version"
+            tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' -C "$input" -cf - . | gzip -n > "packages/$version/blindcrypt-$version.tar.gz"
+            (cd "packages/$version" && sha256sum "blindcrypt-$version.tar.gz" > RELEASE-SHA256SUMS)
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-release-packages
+          path: packages/
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: security-release-packages
+          path: packages
+      - name: Attest the validated patch archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: packages/02.00.02/blindcrypt-02.00.02.tar.gz
+          create-storage-record: false
+      - name: Attest the historical archive and its original source
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: packages/02.00.01/blindcrypt-02.00.01.tar.gz
+          predicate-type: https://github.com/paulkakell/BlindCrypt/attestations/recovery/v1
+          predicate: '{"repository":"https://github.com/paulkakell/BlindCrypt","sourceCommit":"b0a09f0f30592a14f74cc54d2bd094eccd974eb9","version":"02.00.01","manifestSha256":"2e675f67468bbf02ba17cb7e1e530fa0766a2e5ea6e4485d3e1975fccdbaff99"}'
+          create-storage-record: false
+      - name: Publish without replacing existing release assets or moving tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          for version in 02.00.01 02.00.02; do
+            tag="v$version"
+            expected="$GITHUB_SHA"
+            if [ "$version" = 02.00.01 ]; then expected=b0a09f0f30592a14f74cc54d2bd094eccd974eb9; fi
+            if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+              test "$version" = 02.00.02
+              if tagsha=$(gh api "repos/$repo/commits/$tag" --jq .sha 2>/dev/null); then test "$tagsha" = "$expected"; fi
+              gh release create "$tag" --repo "$repo" --target "$expected" --draft --prerelease \
+                --title "BlindCrypt $version security update" \
+                --notes "Security fixes for passphrases, browser privacy and recipient files. See [release notes](https://github.com/$repo/blob/$expected/docs/RELEASE_02.00.02.md) and [verification instructions](https://github.com/$repo/blob/$expected/docs/OFFLINE.md)."
+            fi
+            draft=$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft)
+            if [ "$draft" = false ]; then test "$(gh api "repos/$repo/commits/$tag" --jq .sha)" = "$expected"; fi
+            for path in "packages/$version/"*; do
+              name=$(basename "$path")
+              existing=$(gh release view "$tag" --repo "$repo" --json assets --jq ".assets[] | select(.name == \"$name\") | .digest")
+              if [ -n "$existing" ]; then
+                test "$existing" = "sha256:$(sha256sum "$path" | cut -d' ' -f1)"
+              else
+                gh release upload "$tag" "$path" --repo "$repo"
+              fi
+            done
+            if [ "$version" = 02.00.02 ] && [ "$draft" = true ]; then
+              gh release edit "$tag" --repo "$repo" --target "$expected" --draft=false --prerelease
+            fi
+            test "$(gh api "repos/$repo/commits/$tag" --jq .sha)" = "$expected"
+          done

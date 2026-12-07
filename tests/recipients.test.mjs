@@ -72,3 +72,15 @@ test("independently encrypted Node JWE opens in the browser implementation",asyn
   const compact=[header,publicEncrypt(key,cek).toString("base64url"),iv.toString("base64url"),encrypted.toString("base64url"),cipher.getAuthTag().toString("base64url")].join(".");
   const result=await decryptForRecipient(new Blob([compact]),identity);assert.equal(await result.blob.text(),"outside producer");assert.equal(result.metadata.name,"external.txt");cek.fill(0);payload.fill(0);
 });
+
+test("JWE rejects surplus segments and invalid encoded field lengths during framing", async () => {
+  const envelope = await encryptForRecipient(new Blob(["test"]), recipient, { name: "test.txt", type: "text/plain" });
+  const valid = (await envelope.text()).split(".");
+  const reject = (parts) => assert.rejects(decryptForRecipient(new Blob([parts.join(".")]), identity), { code: "INVALID_FORMAT" });
+  await reject([...valid, "", ""]);
+  for (const index of [1, 2, 3, 4]) {
+    const parts = [...valid];
+    parts[index] = "AA";
+    await reject(parts);
+  }
+});

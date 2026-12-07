@@ -84,9 +84,10 @@ function isRepeatedSequence(codePoints) {
 /**
  * @param {string} passphrase
  * @param {Set<string>} wordSet
+ * @param {boolean} [generatedHere] Whether the field still contains its unedited generated value.
  * @returns {PassphraseAssessment}
  */
-export function assessPassphrase(passphrase, wordSet) {
+export function assessPassphrase(passphrase, wordSet, generatedHere = false) {
   const normalized = String(passphrase || "").normalize("NFC");
   if (!normalized) {
     return {
@@ -100,6 +101,11 @@ export function assessPassphrase(passphrase, wordSet) {
     };
   }
 
+  if (normalized.length > MAX_PASSPHRASE_BYTES || new TextEncoder().encode(normalized).length > MAX_PASSPHRASE_BYTES) {
+    return { kind: "custom", accepted: false, bits: null, progress: 0, label: "Too long",
+      text: "Passphrase is too long.", normalized };
+  }
+
   const trimmed = normalized.trim();
   const parts = trimmed.split(/\s+/u).filter(Boolean);
   const isWordListPhrase =
@@ -108,8 +114,20 @@ export function assessPassphrase(passphrase, wordSet) {
     parts.every((word) => wordSet.has(word.toLowerCase()));
 
   if (isWordListPhrase) {
+    const tokens = parts.map((word) => word.toLowerCase());
+    const counts = new Map();
+    for (const token of tokens) counts.set(token, (counts.get(token) || 0) + 1);
+    const repetitive = isRepeatedSequence(tokens) || Math.max(...counts.values()) > tokens.length / 2;
+    const longEnough = parts.length >= MIN_GENERATED_WORDS;
+    if (!longEnough || repetitive || !generatedHere) {
+      const accepted = longEnough && !repetitive;
+      const hint = !longEnough ? `At least ${MIN_GENERATED_WORDS} word-list words are required.`
+        : repetitive ? "This phrase repeats a word or pattern too often. Choose a new phrase."
+        : "Manually entered words. The randomness of their selection is unknown.";
+      return { kind: "word-list", accepted, bits: null, progress: 0,
+        label: accepted ? "Custom" : "Choose another phrase", text: hint, normalized };
+    }
     const bits = 11 * parts.length;
-    const accepted = parts.length >= MIN_GENERATED_WORDS;
     let label = "Below minimum";
     if (parts.length >= 16) label = "Critical";
     else if (parts.length >= 10) label = "High";
@@ -118,13 +136,11 @@ export function assessPassphrase(passphrase, wordSet) {
 
     return {
       kind: "word-list",
-      accepted,
+      accepted: true,
       bits,
       progress: Math.min(100, (parts.length / MAX_GENERATED_WORDS) * 100),
       label,
-      text: accepted
-        ? `${label}: ${parts.length} independently selected words, approximately ${bits} bits.`
-        : `${parts.length} word-list words. At least ${MIN_GENERATED_WORDS} are required.`,
+      text: `${parts.length} randomly generated words, approximately ${bits} bits.`,
       normalized,
     };
   }

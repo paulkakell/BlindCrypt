@@ -1,6 +1,6 @@
 # BlindCrypt
 
-BlindCrypt `02.00.01` is a local-first file and text encryption application with a shared-core Node.js CLI. This is a release candidate until the exact commit passes the [release gates](docs/ROADMAP.md). It has no accounts, backend, uploads, analytics, or runtime package dependencies.
+BlindCrypt `02.00.02` is a local-first file and text encryption application with a shared-core Node.js CLI. This is a release candidate until the exact commit passes the [release gates](docs/ROADMAP.md). It has no accounts, backend, uploads, analytics, or runtime package dependencies.
 
 Ordinary passphrase files use authenticated format v3; v1/v2 remain readable with legacy warnings. Browser encryption uses WebCrypto. Optional offline installation fetches and caches only fixed application assets. User files, plaintext, passphrases and private keys are never put in application storage or network requests.
 
@@ -66,7 +66,7 @@ All accepted work and remaining release gates are tracked in [roadmap issue #13]
 
 Version format is `<Release>.<Feature Update>.<Bug Fix>`, two digits per field. Development commits identify the target version but are not production release tags. After exact-commit validation, review and merge, create the matching immutable version tag and publish source, static/CLI artifact, checksums, SBOM, release notes and validation evidence. Retain `v01.01.02`, but do not roll back to an old reader after creating large-profile or recipient files without retaining the newer recovery reader.
 
-See [changelog](CHANGELOG.md), [release notes](docs/RELEASE_02.00.01.md), [validation](docs/VALIDATION_02.00.01.md), [checklist](docs/RELEASE_CHECKLIST.md), [rollback](docs/ROLLBACK.md), and [commit notes](COMMIT_NOTES.md).
+See [changelog](CHANGELOG.md), [release notes](docs/RELEASE_02.00.02.md), [validation](docs/VALIDATION_02.00.02.md), [checklist](docs/RELEASE_CHECKLIST.md), [rollback](docs/ROLLBACK.md), and [commit notes](COMMIT_NOTES.md).
 
 Report undisclosed vulnerabilities through [SECURITY.md](SECURITY.md), not a public issue. MIT license.
 
